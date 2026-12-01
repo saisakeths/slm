@@ -16,7 +16,8 @@ logger.info("Loaded HF token from .env")
 
 logger.info("loading dataset from hugging face")
 dataset = load_dataset(
-    "Skylion007/openwebtext",
+    # "Skylion007/openwebtext",
+    "roneneldan/TinyStories", #JFT
     token=hf_token,
     # cache_dir=hf_data_cache_path
 )
