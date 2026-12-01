@@ -5,3 +5,4 @@ datasets
 tiktoken
 requests
 python-dotenv
+logging
