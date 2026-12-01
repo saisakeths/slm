@@ -3,3 +3,4 @@ env/*
 models/*
 .env
 data/openwebtext/*
+logs/*
