@@ -1,0 +1,119 @@
+import math
+import torch
+from config.config import SLMBaseConfig
+import torch.nn as nn
+from layer_norm import LayerNorm
+from transformer import TransformerBlock
+import torch.nn.functional as F
+
+
+class SLM(nn.Module):
+  def __init__(self, config: SLMBaseConfig):
+    """
+    initializing comple SLM Model
+
+    args: config dataclass
+
+    return: None
+    """
+    super().__init__()
+    self.config = config
+    self.transformer = nn.ModuleDict(dict(
+        wte = nn.Embedding(config.vocab_size, config.n_embd),
+        wpe = nn.Embedding(config.context_length, config.n_embd),
+        # drop = nn.Dropout(config.dropout) - check it after ******
+        layers = nn.ModuleList([TransformerBlock(config) for _ in range(config.n_layers)]),
+        layer_norm_final = LayerNorm(config.n_embd, config.bias)
+    ))
+
+    self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
+    self.transformer.wte.weight = self.lm_head.weight # weight tying
+
+    self.apply(self._init_weights)
+    for name, parameter in self.named_parameters():
+      if 'c_proj.weight' in name:
+        nn.init.normal_(parameter, mean=0.0, std= 0.02/math.sqrt(2*config.n_layers))
+
+  def _init_weights(self, module):
+    """
+    _init_weights initializes random weigths with mean 0 and std as 0.02
+
+    args: module - all submodules defined with nn.Module
+
+    return: None
+    """
+    if isinstance(module, nn.Linear):
+      nn.init.normal_(module.weight, mean=0.0, std=0.02)
+      if module.bias is not None:
+        nn.init.zeros_(module.bias)
+    elif isinstance(module, nn.Embedding):
+      nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+  def forward(self, idx, target=None):
+    """
+    forward block of complete transformer architecture
+
+    args: idx - torch sensor with shape (B, T)
+          target - torch sensor used in training phase
+
+    return: logits - torch sensor of raw logits
+            loss - cross entropy loss in training phase to update weights
+    """
+    device = idx.device
+    b, t = idx.shape #b - batch, t - time/context_len
+    assert t<=self.config.context_length
+
+    pos = torch.arange(0, t, dtype=torch.long, device=device)
+
+    tok_embd = self.transformer.wte(idx)
+    pos_embd = self.transformer.wpe(pos)
+    x = tok_embd+pos_embd
+
+    for block in self.transformer.layers:
+      x = block(x)
+
+    x = self.transformer.layer_norm_final(x)
+
+    if target is not None:
+      logits = self.lm_head(x)
+      loss = F.cross_entropy(logits.view(-1, logits.shape[-1]), target.view(-1), ignore_index=-1) #work on ignore index as padding must be used****
+      return logits, loss
+
+    logits = self.lm_head(x[:, [-1], :])
+    return logits, None
+
+  @torch.no_grad()
+  def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None):
+    """
+    generates limited new tokens depending on temperature, top_k with given tokens(idx)
+
+    args: idx - torch sensor with shape of (B, T)
+          max_new_tokens - no. of new output tokens
+          temperature - decides the predicting new token
+          top_k - pick top k vocabs from logits
+
+    return: idx - torch sensor including new tokens
+    """
+    for _ in range(max_new_tokens):
+      if idx.shape[1]<=self.config.context_length:
+        idx_cond = idx
+      else:
+        idx_cond = idx[:, -self.config.context_length:]
+
+      logits, _ = self(idx_cond)
+      logits = logits[:, -1, :]/temperature
+
+      if top_k is not None:
+        top_values, top_indices = torch.topk(logits, min(top_k, logits.shape[-1]), dim=-1)
+        masked_logits = torch.full_like(logits, float('-inf'))
+        masked_logits.scatter_(dim=-1, index=top_indices, src=top_values)
+      else:
+        masked_logits = logits
+
+      probs = F.softmax(masked_logits, dim=-1)
+      # print("probs shape : ", probs.shape)
+      idx_next = torch.multinomial(probs, num_samples=1) #think about feature of predicting next token id from logit probs*****
+
+      idx = torch.cat((idx, idx_next), dim=1)
+
+    return idx
