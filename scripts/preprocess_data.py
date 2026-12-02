@@ -5,7 +5,9 @@ from tqdm.auto import tqdm
 from download_data import dataset
 from config.logging_config import setup_logging
 import logging
+import torch
 
+setup_logging()
 logger = logging.getLogger(__spec__.name)
 
 logging.info("Entered preprocess_data.py")
@@ -62,3 +64,43 @@ if not os.path.exists('train.bin'):
     # write into disk
     arr.flush()
   logger.info("Created bin files for training")
+
+
+def get_batch(split_type: str, context_length:int = 4, batch_size:int = 4, device:str = 'cpu'):
+  """
+  get_batches : extracts data from split file and creates input and output batches
+
+  args :
+         split_type     - is split type of dataset (Train/Validation)
+         context_length - is no. of input tokens need to be trained at a time
+         batch_size     - is total no. of inputs of given context_length that need to be trained at a time
+
+  return : input and output batches
+  """
+
+  logger.debug(f'get_batch(): enter with split_type={split_type}, context_length={context_length}, batch_size={batch_size}, device={device}')
+  filename = split_type+'.bin'
+  if not os.path.exists(filename):
+    raise FileNotFoundError(f"No {filename} file found.")
+
+  dset = np.memmap(filename, dtype=np.uint16, mode='r')
+
+  random_idx = torch.randint(high=len(dset)-context_length, size=(batch_size,))
+  ip_batch = []
+  op_batch = []
+  for idx in random_idx:
+    ip_batch.append(torch.from_numpy(dset[idx:idx+context_length].astype(np.int64)))
+    op_batch.append(torch.from_numpy(dset[idx+1:idx+context_length+1].astype(np.int64)))
+  # op_batch = np.array(op_batch)
+  # print("ip_batch shape :", ip_batch.shape)
+  # print("op_batch shape :", op_batch.shape)
+
+  input_batch = torch.stack(ip_batch)
+  output_batch = torch.stack(op_batch)
+
+  if device=='cuda':
+    input_batch, output_batch = input_batch.pin_memory().to(device, non_blocking=True), output_batch.pin_memory().to(device, non_blocking=True)
+  else:
+    input_batch, output_batch = input_batch.to(device), output_batch.to(device)
+
+  return input_batch, output_batch
