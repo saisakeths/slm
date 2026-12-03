@@ -6,3 +6,5 @@ tiktoken
 requests
 python-dotenv
 logging
+torchao
+torchtune

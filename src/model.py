@@ -5,7 +5,11 @@ import torch.nn as nn
 from layer_norm import LayerNorm
 from transformer import TransformerBlock
 import torch.nn.functional as F
+import logging
+from config.logging_config import setup_logging
 
+setup_logging()
+logger = logging.getLogger(__spec__.name)
 
 class SLM(nn.Module):
   def __init__(self, config: SLMBaseConfig):
@@ -16,11 +20,11 @@ class SLM(nn.Module):
 
     return: None
     """
+    logger.info("initializing SLM model")
     super().__init__()
     self.config = config
     self.transformer = nn.ModuleDict(dict(
         wte = nn.Embedding(config.vocab_size, config.n_embd),
-        wpe = nn.Embedding(config.context_length, config.n_embd),
         # drop = nn.Dropout(config.dropout) - check it after ******
         layers = nn.ModuleList([TransformerBlock(config) for _ in range(config.n_layers)]),
         layer_norm_final = LayerNorm(config.n_embd, config.bias)
@@ -33,6 +37,7 @@ class SLM(nn.Module):
     for name, parameter in self.named_parameters():
       if 'c_proj.weight' in name:
         nn.init.normal_(parameter, mean=0.0, std= 0.02/math.sqrt(2*config.n_layers))
+    logger.info("Inifialized SLM model")
 
   def _init_weights(self, module):
     """
@@ -42,12 +47,14 @@ class SLM(nn.Module):
 
     return: None
     """
+    logger.info("SLM:_init_weights: Enter - initializing weight values")
     if isinstance(module, nn.Linear):
       nn.init.normal_(module.weight, mean=0.0, std=0.02)
       if module.bias is not None:
         nn.init.zeros_(module.bias)
     elif isinstance(module, nn.Embedding):
       nn.init.normal_(module.weight, mean=0.0, std=0.02)
+    logger.info("SLM:_init_weights: Exit - initialized weight values")
 
   def forward(self, idx, target=None):
     """
@@ -59,15 +66,10 @@ class SLM(nn.Module):
     return: logits - torch sensor of raw logits
             loss - cross entropy loss in training phase to update weights
     """
-    device = idx.device
     b, t = idx.shape #b - batch, t - time/context_len
     assert t<=self.config.context_length
 
-    pos = torch.arange(0, t, dtype=torch.long, device=device)
-
-    tok_embd = self.transformer.wte(idx)
-    pos_embd = self.transformer.wpe(pos)
-    x = tok_embd+pos_embd
+    x = self.transformer.wte(idx)
 
     for block in self.transformer.layers:
       x = block(x)
