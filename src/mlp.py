@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+from config.config_slm_s import SLMSConfig
 
 class MLP(nn.Module):
     def __init__(self, config):
@@ -12,9 +13,11 @@ class MLP(nn.Module):
       """
       # declaring silu and swiglu and multiple layers need to be tested.
       super().__init__()
-      self.up_layer = nn.Linear(config.n_embd, 4*config.n_embd, bias=config.bias)
-      self.gelu = nn.GELU()
-      self.c_proj = nn.Linear(4*config.n_embd, config.n_embd, bias=config.bias)
+      # self.up_layer = nn.Linear(config.n_embd, 4*config.n_embd, bias=config.bias)
+      self.up_layer = nn.Linear(config.n_embd, config.intermediate_size, bias=config.bias)
+      self.gate_layer = nn.Linear(config.n_embd, config.intermediate_size, bias=config.bias)
+      self.silu = nn.SiLU()
+      self.c_proj = nn.Linear(config.intermediate_size, config.n_embd, bias=config.bias)
       self.down_dropout = nn.Dropout(config.dropout)
 
     def forward(self, x):
@@ -25,8 +28,9 @@ class MLP(nn.Module):
 
       return: output vector
       """
-      x = self.up_layer(x)
-      x = self.gelu(x)
+      up = self.up_layer(x)
+      gate = self.silu(self.gate_layer(x))
+      x = gate*up
       x = self.c_proj(x)
       x = self.down_dropout(x)
       return x
