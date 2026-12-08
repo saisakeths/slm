@@ -3,9 +3,10 @@ import numpy as np
 import torch.nn as nn
 import torch.nn.functional as F
 from rope import RotaryEmbedding
+from config.config_slm_s import SLMSConfig
 
 class CausalSelfAttention(nn.Module):
-  def __init__(self, config):
+  def __init__(self, config: SLMSConfig):
     """
     configure attention block with given config
 
@@ -24,7 +25,7 @@ class CausalSelfAttention(nn.Module):
     self.attn_dropout = nn.Dropout(config.dropout)
     self.resid_dropout = nn.Dropout(config.dropout)
 
-    max_seq_len = config.block_size
+    max_seq_len = config.context_length
     theta = config.rope_theta
     self.rotary = RotaryEmbedding(head_dim, max_seq_len, theta)
 
