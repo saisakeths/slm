@@ -7,17 +7,33 @@ from model import SLM
 from scripts.preprocess_data import get_batch
 from pathlib import Path
 import matplotlib.pyplot as plt
+import requests
+from dotenv import load_dotenv
+from config.logging_config import setup_logging
+import logging
+import os
+
+setup_logging()
+logger = logging.getLogger(__spec__.name)
+
+logger.info("Enter")
+
+load_dotenv()
+ntfy_url = os.getenv('NTFY_URL')
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 device_type = 'cuda' if 'cuda' in device else 'cpu'
 
 dtype = 'bfloat16' if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else 'float16'
 ptdtype = {'float32':torch.float32, 'float16':torch.float16, 'bfloat16':torch.bfloat16}[dtype]
+logger.info(f"device: {device} and device_type: {device_type}, data type: {dtype}")
 
 cntxt = nullcontext() if device_type=='cpu' else torch.amp.autocast(device_type=device_type, dtype=ptdtype)
 
 torch.set_default_device(device)
 torch.manual_seed(42)
+
+
 
 model = SLM(SLMSConfig)
 
@@ -70,10 +86,8 @@ train_loss = []
 val_loss = []
 
 model = model.to(device)
-# max_itrs = 2400
-# eval_itrs = 50
+
 for epoch in tqdm(range(max_itrs)):
-# for epoch in tqdm(range(1)):
   # printing progress of training, and saving best modal params
   if epoch%eval_itrs == 0 and epoch!=0:
     losses = estimate_loss(model, eval_itrs)
@@ -81,12 +95,18 @@ for epoch in tqdm(range(max_itrs)):
     train_loss.append(losses['train'])
     val_loss.append(losses['validation'])
 
-    print(f"Epoch : {epoch}, train loss : {losses['train']:.4f}, validation loss : {losses['validation']:.4f}")
-    print(f"The current learning rate : {optimizer.param_groups[0]['lr']:.5f}")
+    logger.debug(f"Epoch : {epoch}, train loss : {losses['train']:.4f}, validation loss : {losses['validation']:.4f}")
+    logger.debug(f"The current learning rate : {optimizer.param_groups[0]['lr']:.5f}")
 
     if best_val_loss > losses['validation']:
       best_val_loss = losses['validation']
       torch.save(model.state_dict(), ROOT_PATH/"models"/best_model_params)
+    
+    requests.post(
+      url=ntfy_url,
+      data=f"{(epoch/max_itrs)*100:.2f}% completed",
+      headers={"Title": "SLM-S training update"}
+    )
 
   X, y = get_batch('train', context_length=SLMSConfig.context_length, batch_size=SLMSConfig.batch_size, device=device_type)
   X, y = X.to(device), y.to(device)
@@ -106,6 +126,12 @@ for epoch in tqdm(range(max_itrs)):
     optimizer.zero_grad()
 
   scheduler.step()
+
+requests.post(
+  url=ntfy_url,
+  data=f"Saved the best model",
+  headers={"Title": "SLM-S training update"}
+)
 
 plt.figure(figsize=(8, 5))
 plt.plot(train_loss, label="Training Loss", color="blue")

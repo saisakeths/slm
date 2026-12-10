@@ -9,3 +9,4 @@ logging
 torchao
 torchtune
 matplotlib
+requests
