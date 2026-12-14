@@ -5,8 +5,8 @@ datasets
 tiktoken
 requests
 python-dotenv
-logging
 torchao
 torchtune
 matplotlib
 requests
+modal
