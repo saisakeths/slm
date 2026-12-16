@@ -169,7 +169,7 @@ def main(hf_dataset_path: str, output_dir: str='/data', volume=None):
 if __name__ == "__main__":
   main()
 
-def get_batch(split_type: str, context_length:int = 4, batch_size:int = 4, device:str = 'cpu'):
+def get_batch(split_type: str, hf_dataset_name: str, context_length:int = 4, batch_size:int = 4, device:str = 'cpu'):
   """
   get_batches : extracts data from split file and creates input and output batches
 
@@ -182,13 +182,28 @@ def get_batch(split_type: str, context_length:int = 4, batch_size:int = 4, devic
   """
 
   logger.debug(f'get_batch(): enter with split_type={split_type}, context_length={context_length}, batch_size={batch_size}, device={device}')
-  filename = split_type+'.bin'
+  if hf_dataset_name == 'openwebtext':
+    filename = f"/data/{hf_dataset_name}/train.bin"
+  else:
+    filename = "/data/"+split_type+'.bin'
   if not os.path.exists(filename):
     raise FileNotFoundError(f"No {filename} file found.")
 
   dset = np.memmap(filename, dtype=np.uint16, mode='r')
 
-  random_idx = torch.randint(high=len(dset)-context_length, size=(batch_size,))
+  len_dset = len(dset)
+
+  if split_type=='train': 
+    start_idx = 0
+    end_idx = int(0.9998*len_dset)-context_length
+  elif split_type=='validation':
+    start_idx = int(0.9998*len_dset)
+    end_idx = int(0.9999*len_dset)-context_length
+  else:
+    start_idx = int(0.9999*len_dset)
+    end_idx = len_dset-context_length
+  random_idx = torch.randint(low=start_idx, high=end_idx, size=(batch_size,))
+  # random_idx = torch.randint(high=len(dset)-context_length, size=(batch_size,)) # modified as above because of no validation and test sets in dataset
   ip_batch = []
   op_batch = []
   for idx in random_idx:
