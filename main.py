@@ -56,7 +56,26 @@ def _preprocess_data(hf_dataset_path: str):
     #commit makes the volume persistant
     # volume.commit()
 
+@app.function(
+    image=image,
+    timeout=6*3600,
+    gpu='L4',
+    volumes={'/data':volume},
+    env={"CUDA_LAUNCH_BLOCKING": "1"}
+)
+def train_model_remotely(hf_dataset_path: str):
+    import sys
+    sys.path.insert(0, '/root/slm')
+
+    dataset_name = hf_dataset_path.split('/')[-1]
+    from scripts.train import main as train_model
+
+    train_model(hf_dataset_name=dataset_name, output_dir=f"/data/models/", volume=volume)
+
+
+
 @app.local_entrypoint()
 def main(hf_dataset_path: str):
     # logger.info(f"Enter, hf_dataset_path={hf_dataset_path}")
-    _preprocess_data.remote(hf_dataset_path)
+    # _preprocess_data.remote(hf_dataset_path)
+    train_model_remotely.remote(hf_dataset_path)
