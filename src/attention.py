@@ -2,7 +2,7 @@ import torch
 import numpy as np
 import torch.nn as nn
 import torch.nn.functional as F
-from rope import RotaryEmbedding
+from src.rope import RotaryEmbedding
 from config.config_slm_s import SLMSConfig
 
 class CausalSelfAttention(nn.Module):
@@ -15,12 +15,12 @@ class CausalSelfAttention(nn.Module):
     return: None
     """
     super().__init__()
-    assert config.n_embd % config.n_head == 0, 'n_embd must be divisible by n_head'
+    assert config.d_model % config.n_head == 0, 'd_model must be divisible by n_head'
     self.n_head = config.n_head
-    self.n_embd = config.n_embd
-    head_dim = config.n_embd // config.n_head
-    self.c_attn = nn.Linear(config.n_embd, 3*config.n_embd, bias=config.bias)
-    self.c_proj = nn.Linear(config.n_embd, config.n_embd, bias=config.bias)
+    self.d_model = config.d_model
+    head_dim = config.d_model // config.n_head
+    self.c_attn = nn.Linear(config.d_model, 3*config.d_model, bias=config.bias)
+    self.c_proj = nn.Linear(config.d_model, config.d_model, bias=config.bias)
 
     self.attn_dropout = nn.Dropout(config.dropout)
     self.resid_dropout = nn.Dropout(config.dropout)
@@ -46,7 +46,7 @@ class CausalSelfAttention(nn.Module):
 
     #B-batch_size/block_size, T-time/context_length, C-channel/embedding dimension
     B, T, C = x.shape
-    q, k, v = self.c_attn(x).split(self.n_embd, dim=2)
+    q, k, v = self.c_attn(x).split(self.d_model, dim=2)
 
     # (B, T, n_head, head_dim) for RoPE backends
     q = q.view(B, T, self.n_head, C // self.n_head)

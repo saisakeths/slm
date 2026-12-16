@@ -2,8 +2,8 @@ import math
 import torch
 from config.config import SLMBaseConfig
 import torch.nn as nn
-from layer_norm import LayerNorm
-from transformer import TransformerBlock
+from src.layer_norm import LayerNorm
+from src.transformer import TransformerBlock
 import torch.nn.functional as F
 import logging
 from config.logging_config import setup_logging
@@ -24,13 +24,13 @@ class SLM(nn.Module):
     super().__init__()
     self.config = config
     self.transformer = nn.ModuleDict(dict(
-        wte = nn.Embedding(config.vocab_size, config.n_embd),
+        wte = nn.Embedding(config.vocab_size, config.d_model),
         # drop = nn.Dropout(config.dropout) - check it after ******
         layers = nn.ModuleList([TransformerBlock(config) for _ in range(config.n_layers)]),
-        layer_norm_final = LayerNorm(config.n_embd, config.bias)
+        layer_norm_final = LayerNorm(config.d_model, config.bias)
     ))
 
-    self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
+    self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
     self.transformer.wte.weight = self.lm_head.weight # weight tying
 
     self.apply(self._init_weights)
@@ -47,14 +47,14 @@ class SLM(nn.Module):
 
     return: None
     """
-    logger.info("SLM:_init_weights: Enter - initializing weight values")
+    # logger.info("SLM:_init_weights: Enter - initializing weight values")
     if isinstance(module, nn.Linear):
       nn.init.normal_(module.weight, mean=0.0, std=0.02)
       if module.bias is not None:
         nn.init.zeros_(module.bias)
     elif isinstance(module, nn.Embedding):
       nn.init.normal_(module.weight, mean=0.0, std=0.02)
-    logger.info("SLM:_init_weights: Exit - initialized weight values")
+    # logger.info("SLM:_init_weights: Exit - initialized weight values")
 
   def forward(self, idx, target=None):
     """
@@ -68,6 +68,11 @@ class SLM(nn.Module):
     """
     b, t = idx.shape #b - batch, t - time/context_len
     assert t<=self.config.context_length
+
+    # logger.info("Model vocab:", self.transformer.wte.weight.shape)
+    # logger.info("max token id:", idx.max())
+    # logger.info("max token id:", idx.min())
+    # print("Dataset min token:", train_data.min())
 
     x = self.transformer.wte(idx)
 

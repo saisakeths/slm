@@ -13,11 +13,11 @@ class MLP(nn.Module):
       """
       # declaring silu and swiglu and multiple layers need to be tested.
       super().__init__()
-      # self.up_layer = nn.Linear(config.n_embd, 4*config.n_embd, bias=config.bias)
-      self.up_layer = nn.Linear(config.n_embd, config.intermediate_size, bias=config.bias)
-      self.gate_layer = nn.Linear(config.n_embd, config.intermediate_size, bias=config.bias)
+      # self.up_layer = nn.Linear(config.d_model, 4*config.d_model, bias=config.bias)
+      self.up_layer = nn.Linear(config.d_model, config.intermediate_size, bias=config.bias)
+      self.gate_layer = nn.Linear(config.d_model, config.intermediate_size, bias=config.bias)
       self.silu = nn.SiLU()
-      self.c_proj = nn.Linear(config.intermediate_size, config.n_embd, bias=config.bias)
+      self.c_proj = nn.Linear(config.intermediate_size, config.d_model, bias=config.bias)
       self.down_dropout = nn.Dropout(config.dropout)
 
     def forward(self, x):

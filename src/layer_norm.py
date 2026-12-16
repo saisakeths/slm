@@ -16,6 +16,8 @@ class LayerNorm(nn.Module):
     self.weight = nn.Parameter(torch.ones(ndims))
     if bias:
       self.bias = nn.Parameter(torch.zeros(ndims))
+    else:
+      self.bias = None
 
   def forward(self, x):
     """
@@ -25,4 +27,5 @@ class LayerNorm(nn.Module):
 
     return: output vector after applying RMS weighted norm
     """
+    torch.cuda.synchronize()
     return F.layer_norm(x, self.weight.shape, self.weight, self.bias, 1e-5)

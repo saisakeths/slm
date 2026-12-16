@@ -1,6 +1,6 @@
-from attention import CausalSelfAttention
-from layer_norm import LayerNorm
-from mlp import MLP
+from src.attention import CausalSelfAttention
+from src.layer_norm import LayerNorm
+from src.mlp import MLP
 import torch.nn as nn
 
 class TransformerBlock(nn.Module):
@@ -13,9 +13,9 @@ class TransformerBlock(nn.Module):
     return: None
     """
     super().__init__()
-    self.layer_norm1 = LayerNorm(config.n_embd, config.bias)
+    self.layer_norm1 = LayerNorm(config.d_model, config.bias)
     self.attn = CausalSelfAttention(config)
-    self.layer_norm2 = LayerNorm(config.n_embd, config.bias)
+    self.layer_norm2 = LayerNorm(config.d_model, config.bias)
     self.ffn = MLP(config)
 
   def forward(self, x):
